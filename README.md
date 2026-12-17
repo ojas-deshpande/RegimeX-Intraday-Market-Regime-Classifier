@@ -87,3 +87,4 @@ static/
 ## Configuration
 
 Edit `config.py` to adjust supported tickers, intervals, bar limits, model path, and feature definitions.
+# RegimeX-Intraday-Market-Regime-Classifier

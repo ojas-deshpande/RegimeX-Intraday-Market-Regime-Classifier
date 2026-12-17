@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b0e14">
-    <title>RegimeX — Intraday Market Intelligence</title>
+    <title>RegimeX — Cross-Market AI Regime Intelligence</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -15,40 +15,76 @@
       <aside class="control-panel" id="controlPanel" aria-label="Market controls">
         <a class="brand" href="/" aria-label="RegimeX home">
           <span class="brand-mark" aria-hidden="true">R<span>×</span></span>
-          <span class="brand-copy"><strong>REGIMEX</strong><small>INTRADAY INTELLIGENCE</small></span>
+          <span class="brand-copy"><strong>REGIMEX</strong><small>CROSS-MARKET AI</small></span>
         </a>
 
         <div class="control-heading">MARKET CONTROLS</div>
-        <label class="field-label" for="symbolSelect">Symbol</label>
-        <select id="symbolSelect" class="control-select">
-          <option>NIFTY 50</option>
-          <option>BANK NIFTY</option>
-          <option>RELIANCE</option>
-          <option>HDFC BANK</option>
-          <option>TCS</option>
+
+        <label class="field-label" for="marketFilter">Market</label>
+        <select id="marketFilter" class="control-select">
+          <option value="ALL" selected>All Markets (IN + US)</option>
+          <option value="IN">India · NSE</option>
+          <option value="US">United States · NYSE/NASDAQ</option>
         </select>
 
-        <label class="field-label" for="intervalSelect">Bar interval</label>
+        <label class="field-label" for="symbolSelect">Symbol</label>
+        <select id="symbolSelect" class="control-select">
+          <optgroup label="India · NSE">
+            <option value="NIFTY 50" selected>NIFTY 50</option>
+            <option value="BANK NIFTY">BANK NIFTY</option>
+            <option value="RELIANCE">RELIANCE</option>
+            <option value="HDFC BANK">HDFC BANK</option>
+            <option value="TCS">TCS</option>
+            <option value="INFY">INFY</option>
+            <option value="ICICI BANK">ICICI BANK</option>
+          </optgroup>
+          <optgroup label="United States · NYSE / NASDAQ">
+            <option value="S&amp;P 500">S&amp;P 500</option>
+            <option value="NASDAQ 100">NASDAQ 100</option>
+            <option value="SPY">SPY (S&amp;P 500 ETF)</option>
+            <option value="QQQ">QQQ (NASDAQ 100 ETF)</option>
+            <option value="AAPL">AAPL</option>
+            <option value="MSFT">MSFT</option>
+            <option value="NVDA">NVDA</option>
+          </optgroup>
+        </select>
+
+        <label class="field-label" for="intervalSelect">Time interval</label>
         <select id="intervalSelect" class="control-select">
-          <option value="5s" disabled title="Yahoo Finance does not provide five-second bars">5 seconds — unavailable</option>
+          <option value="5s" disabled title="Requires tick stream">5 seconds — unavailable</option>
+          <option value="1m">1 minute</option>
           <option value="5m" selected>5 minutes</option>
           <option value="15m">15 minutes</option>
           <option value="30m">30 minutes</option>
+          <option value="1h">1 hour</option>
+          <option value="1d">1 day</option>
         </select>
-        <small class="field-help">5-second bars require a different live data provider.</small>
+
+        <label class="field-label" for="chartTypeSelect">Chart type</label>
+        <select id="chartTypeSelect" class="control-select">
+          <option value="candlestick" selected>Candlestick</option>
+          <option value="heikin_ashi">Heikin-Ashi</option>
+          <option value="ohlc">OHLC Bars</option>
+          <option value="area">Line / Area</option>
+        </select>
 
         <label class="field-label" for="refreshSelect">Auto refresh</label>
         <select id="refreshSelect" class="control-select">
-          <option value="0">Off</option>
+          <option value="0">Off (WebSocket only)</option>
+          <option value="15">15 seconds</option>
           <option value="30" selected>30 seconds</option>
           <option value="60">60 seconds</option>
         </select>
 
         <div class="control-divider"></div>
-        <div class="control-heading">CONNECTIONS</div>
+        <div class="control-heading">CONNECTIONS &amp; DATA</div>
         <div class="connection-row">
-          <span class="status-dot" id="feedDot"></span>
+          <span class="status-dot status-dot-neutral" id="feedDot"></span>
           <span><strong>Market feed</strong><small id="feedStatus">Connecting…</small></span>
+        </div>
+        <div class="connection-row">
+          <span class="status-dot status-dot-neutral" id="wsDot"></span>
+          <span><strong>Live stream (WS)</strong><small id="wsStatus">Connecting…</small></span>
         </div>
         <div class="connection-row">
           <span class="status-dot status-dot-neutral" id="modelDot"></span>
@@ -58,7 +94,7 @@
         <button class="button button-primary refresh-button" id="refreshButton" type="button">
           <span aria-hidden="true">↻</span> Refresh data
         </button>
-        <p class="sidebar-note">Data is sourced from Yahoo Finance. Market data may be delayed.</p>
+        <p class="sidebar-note" id="providerNote">Routes IN via Upstox, US via Alpaca, with Yahoo Finance fallback and SQLite history.</p>
         <div class="sidebar-footer"><span>REGIMEX TERMINAL</span><span>ENGINE · <span id="engineInterval">5M</span></span></div>
       </aside>
 
@@ -67,13 +103,17 @@
           <div class="page-heading">
             <button class="icon-button mobile-menu" id="menuButton" type="button" aria-label="Toggle market controls">☰</button>
             <div>
-              <div class="eyebrow">MARKET MONITOR <span>/</span> INTRADAY</div>
-              <h1>Intraday Market Intelligence</h1>
+              <div class="eyebrow">MARKET MONITOR <span id="headerMarketBadge">/ INDIA · NSE</span></div>
+              <h1>Cross-Market Regime Intelligence</h1>
             </div>
           </div>
           <div class="topbar-right">
+            <div class="price-ticker">
+              <strong id="headerPrice">—</strong>
+              <span id="headerChange" class="price-change">—</span>
+            </div>
             <div class="selected-market"><strong id="headerSymbol">NIFTY 50</strong><span>·</span><span id="headerInterval">5 MIN</span></div>
-            <div class="feed-indicator"><span class="status-dot status-dot-neutral" id="headerDot"></span><span id="headerFeedStatus">CONNECTING</span></div>
+            <div class="data-status-pill" id="dataStatusPill">CONNECTING</div>
             <div class="local-clock"><time id="localTime">--:--:--</time><small id="lastUpdate">WAITING FOR DATA</small></div>
             <button class="icon-button" id="headerRefreshButton" type="button" aria-label="Refresh market data" title="Refresh data">↻</button>
             <button class="icon-button" id="settingsButton" type="button" aria-label="Open market controls" title="Market controls">⚙</button>
@@ -98,12 +138,12 @@
           <article class="metric-card">
             <div class="card-label">ATR COMPRESSION</div>
             <div class="metric-value" id="atrValue">—</div>
-            <div class="metric-caption">14-BAR / 60-BAR ATR</div>
+            <div class="metric-caption" id="atrSubCaption">14-BAR / 60-BAR ATR</div>
           </article>
           <article class="metric-card">
-            <div class="card-label">VOLATILITY SCORE</div>
+            <div class="card-label">VOLATILITY ANALYSIS</div>
             <div class="metric-value pink-text" id="volatilityValue">—</div>
-            <div class="metric-caption">REALIZED VOL · NORMALIZED</div>
+            <div class="metric-caption" id="volatilityState">REALIZED VOL · —</div>
           </article>
           <article class="metric-card">
             <div class="card-label">LATEST BAR</div>
@@ -113,10 +153,26 @@
         </section>
 
         <section class="section-block chart-section" aria-labelledby="chartHeading">
-          <div class="section-heading">
-            <div><span class="section-kicker">PRICE ACTION</span><h2 id="chartHeading">5-minute candles</h2></div>
+          <div class="section-heading chart-section-heading">
+            <div><span class="section-kicker">PRICE ACTION</span><h2 id="chartHeading">5-minute Candlestick</h2></div>
             <div class="chart-toolbar">
-              <span class="chart-legend"><i class="legend-swatch trend"></i>Trending <i class="legend-swatch chop"></i>Mean-reverting <i class="legend-swatch breakout"></i>Breakout</span>
+              <div class="segmented-group" id="chartTypePills" role="group" aria-label="Chart type">
+                <button type="button" class="seg-btn active" data-chart-type="candlestick">Candles</button>
+                <button type="button" class="seg-btn" data-chart-type="heikin_ashi">Heikin-Ashi</button>
+                <button type="button" class="seg-btn" data-chart-type="ohlc">OHLC Bars</button>
+                <button type="button" class="seg-btn" data-chart-type="area">Area</button>
+              </div>
+              <div class="overlay-toggles" role="group" aria-label="Technical overlays">
+                <button type="button" class="overlay-btn active" data-overlay="ema">EMA 9/21</button>
+                <button type="button" class="overlay-btn" data-overlay="bb">BB</button>
+                <button type="button" class="overlay-btn" data-overlay="vwap">VWAP</button>
+              </div>
+              <span class="chart-legend">
+                <i class="legend-swatch bullish"></i>Bullish
+                <i class="legend-swatch bearish"></i>Bearish
+                <i class="legend-swatch sideways"></i>Sideways
+                <i class="legend-swatch highvol"></i>High Vol
+              </span>
               <button class="button button-subtle" id="resetChart" type="button" disabled>Reset view</button>
             </div>
           </div>
@@ -127,38 +183,100 @@
               <span>Chart data will appear when bars are available.</span>
             </div>
             <div class="chart-wrap" id="chartWrap" hidden>
-              <canvas id="priceChart" role="img" aria-label="Interactive candlestick and volume chart for market data"></canvas>
+              <canvas id="priceChart" role="img" aria-label="Interactive trading chart for market data"></canvas>
               <div class="chart-tooltip" id="chartTooltip" role="status"></div>
               <div class="chart-instructions">DRAG TO PAN <span>·</span> SCROLL TO ZOOM</div>
             </div>
           </div>
         </section>
 
+        <section class="indicator-strip" aria-label="Technical indicators and volatility">
+          <article class="indicator-card">
+            <span class="card-label">RSI (14)</span>
+            <strong class="indicator-val" id="indRsi">—</strong>
+            <small class="indicator-sub" id="indRsiState">Momentum</small>
+          </article>
+          <article class="indicator-card">
+            <span class="card-label">ADX (14)</span>
+            <strong class="indicator-val" id="indAdx">—</strong>
+            <small class="indicator-sub" id="indAdxState">Trend strength</small>
+          </article>
+          <article class="indicator-card">
+            <span class="card-label">VWAP</span>
+            <strong class="indicator-val" id="indVwap">—</strong>
+            <small class="indicator-sub" id="indVwapDisp">Dispersion —</small>
+          </article>
+          <article class="indicator-card">
+            <span class="card-label">EMA 9 / 21 / 50</span>
+            <strong class="indicator-val mono-sm" id="indEma">—</strong>
+            <small class="indicator-sub" id="indEmaState">Alignment —</small>
+          </article>
+          <article class="indicator-card">
+            <span class="card-label">BOLLINGER (20, 2)</span>
+            <strong class="indicator-val mono-sm" id="indBb">—</strong>
+            <small class="indicator-sub" id="indBbWidth">BB Width —</small>
+          </article>
+          <article class="indicator-card">
+            <span class="card-label">ATR (14) &amp; RV RATIO</span>
+            <strong class="indicator-val mono-sm" id="indAtr">—</strong>
+            <small class="indicator-sub" id="indRvRatio">RV Ratio —</small>
+          </article>
+        </section>
+
         <section class="lower-grid">
           <article class="section-block insight-panel">
             <div class="section-heading">
-              <div><span class="section-kicker">CLASSIFIER</span><h2>Model insights</h2></div>
-              <div class="confidence-chip"><span>CONFIDENCE</span><strong id="modelConfidence">—</strong></div>
+              <div><span class="section-kicker">AI EXPLAINABILITY</span><h2>Model insights &amp; SHAP</h2></div>
+              <div class="insight-actions">
+                <button class="button button-subtle" id="trainModelBtn" type="button" title="Train 4-regime Random Forest on current market data">Train model</button>
+                <div class="confidence-chip"><span>CONFIDENCE</span><strong id="modelConfidence">—</strong></div>
+              </div>
             </div>
             <div class="insight-content" id="insightContent">
               <div class="insight-empty">Model insights appear when the feed returns a classification.</div>
             </div>
           </article>
+
           <article class="section-block history-panel">
             <div class="section-heading">
-              <div><span class="section-kicker">MARKET CONTEXT</span><h2>Recent regime history</h2></div>
-              <span class="table-meta">LATEST TRANSITIONS</span>
+              <div><span class="section-kicker">SQLITE PERSISTED</span><h2>Recent regime history</h2></div>
+              <span class="table-meta">PERSISTENT TRANSITIONS</span>
             </div>
             <div class="history-table-wrap">
               <table class="history-table">
-                <thead><tr><th>TIME</th><th>REGIME</th><th>DURATION</th><th class="align-right">CONF.</th></tr></thead>
-                <tbody id="historyBody"><tr><td class="table-empty" colspan="4">No transitions available yet.</td></tr></tbody>
+                <thead><tr><th>TIME</th><th>TRANSITION</th><th>DURATION</th><th>PRICE</th><th class="align-right">CONF.</th></tr></thead>
+                <tbody id="historyBody"><tr><td class="table-empty" colspan="5">No transitions available yet.</td></tr></tbody>
               </table>
             </div>
           </article>
         </section>
 
-        <footer class="page-footer"><span>REGIMEX · RESEARCH SIGNALS · NOT INVESTMENT ADVICE</span><span id="footerModelState">WAITING FOR CLASSIFIER</span></footer>
+        <section class="lower-grid">
+          <article class="section-block performance-panel">
+            <div class="section-heading">
+              <div><span class="section-kicker">EVALUATION</span><h2>Model performance &amp; providers</h2></div>
+              <span class="table-meta" id="modelVersionTag">NO ACTIVE MODEL</span>
+            </div>
+            <div class="insight-content" id="performanceContent">
+              <div class="insight-empty">Train or load a 4-regime model to inspect chronological holdout accuracy, F1, and confusion matrix.</div>
+            </div>
+          </article>
+
+          <article class="section-block backtest-panel">
+            <div class="section-heading">
+              <div><span class="section-kicker">HISTORICAL ANALYSIS</span><h2>Chronological backtest</h2></div>
+              <button class="button button-subtle" id="runBacktestBtn" type="button">Run backtest</button>
+            </div>
+            <div class="insight-content" id="backtestContent">
+              <div class="insight-empty">Click "Run backtest" to evaluate regime-aware strategy returns vs Buy &amp; Hold on historical bars.</div>
+            </div>
+          </article>
+        </section>
+
+        <footer class="page-footer">
+          <span>REGIMEX · CROSS-MARKET AI INTELLIGENCE · RESEARCH ONLY, NOT INVESTMENT ADVICE</span>
+          <span id="footerModelState">WAITING FOR CLASSIFIER</span>
+        </footer>
       </main>
     </div>
     <script src="/static/app.js" defer></script>

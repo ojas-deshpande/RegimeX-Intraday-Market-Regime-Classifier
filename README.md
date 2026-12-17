@@ -1,90 +1,126 @@
-# RegimeX
+# RegimeX — Cross-Market AI Market Regime Intelligence Platform
 
-RegimeX is an intraday market-regime dashboard for five-, fifteen-, and thirty-minute OHLCV bars. It serves a custom dark web interface and a small FastAPI backend. Market data and model inference stay in Python; the browser renders the dashboard and chart.
+RegimeX is an AI-powered Market Regime Intelligence Platform supporting both **Indian (NSE)** and **US (NYSE / NASDAQ)** financial markets across multiple timeframes (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`). It pairs a FastAPI + WebSocket backend, SQLAlchemy/SQLite persistence, a 4-regime Random Forest classifier with exact TreeSHAP explainability, chronological backtesting, and a dark interactive multi-chart dashboard.
 
-> **Note:** This project is for research and demonstration, not investment advice. Market data from Yahoo Finance may be delayed or unavailable. The classifier's training labels are heuristic proxies, not verified trading signals.
+> **Disclaimer:** RegimeX is for quantitative research and market regime analysis, not investment advice. Market data availability and freshness depend on your configured provider credentials (`LIVE`, `DELAYED`, `STALE`, or `UNAVAILABLE` are always labeled explicitly).
 
-## Features
+---
 
-- Five-, fifteen-, and thirty-minute candlestick and volume chart with pan, zoom, hover details, and regime-transition markers.
-- Regime probabilities, ATR compression, volatility score, feature importance, and recent transitions when the required data is available.
-- Symbol selection for NIFTY 50, BANK NIFTY, RELIANCE, HDFC BANK, and TCS.
-- Configurable automatic refresh, feed/model status, and explicit loading, stale-data, and error states.
-- Optional Random Forest model. If the trained model file is absent, the app uses a clearly identified heuristic fallback.
+## Key Capabilities
 
-## Requirements
+- **Cross-Market Data Integration (`providers.py`)**
+  - **India (NSE):** `NIFTY 50`, `BANK NIFTY`, `RELIANCE`, `HDFC BANK`, `TCS`, `INFY`, `ICICI BANK` via **Upstox v3 REST/WebSocket** (primary when `UPSTOX_ACCESS_TOKEN` is set) with **Yahoo Finance** optional fallback.
+  - **United States (NYSE / NASDAQ):** `S&P 500`, `NASDAQ 100`, `SPY`, `QQQ`, `AAPL`, `MSFT`, `NVDA` via **Alpaca Market Data API v2 REST/WebSocket** (primary when `ALPACA_API_KEY` and `ALPACA_SECRET_KEY` are set) with **Yahoo Finance** optional fallback.
+  - **Data Validation & Honest Status:** Validates OHLC envelopes, removes malformed/NaN bars, logs every fetch in SQLite, and distinguishes `LIVE`, `DELAYED`, `STALE` (SQLite persisted cache), and `UNAVAILABLE`.
+- **Multiple Timeframes & 4 Trading Chart Types (`static/app.js`)**
+  - Intervals: `1m`, `5m`, `15m`, `30m`, `1h`, `1d`.
+  - Chart types: **Candlestick**, **Heikin-Ashi**, **OHLC Bars**, and **Line / Area**, plus toggleable **EMA 9/21**, **Bollinger Bands**, and **VWAP** overlays and regime-transition markers.
+- **Technical Indicators & Volatility Intelligence (`features.py`)**
+  - Strictly causal (zero future leakage) **RSI (14)**, **ATR (14/60)**, **VWAP**, **EMA (9/21/50)**, **ADX (14, +DI/-DI)**, **Bollinger Bands (20, 2.0)**, ATR compression, realized-volatility ratio, variance ratio, opening-range width, and price efficiency.
+- **4-Regime Machine Learning + TreeSHAP (`ml_engine.py`, `train.py`)**
+  - Classifies bars into **Bullish**, **Bearish**, **Sideways**, and **High Volatility** with probability distributions, chronological holdout evaluation (with purge gap + `TimeSeriesSplit`), global feature importance, and exact path-dependent **TreeSHAP** local explanations.
+  - Uses a transparent 4-regime causal heuristic fallback when no compatible trained model is present.
+- **SQLite Persistence (`database.py`)**
+  - Stores `market_candles`, `calculated_indicators`, `model_predictions`, `regime_transitions`, `model_versions`, and `data_provider_logs` in SQLite (`regimex.db`) so history survives server restarts.
+- **Chronological Backtesting (`backtest.py`)**
+  - Causal regime strategy simulation vs Buy & Hold with transaction costs, Sharpe ratio, max drawdown, win rate, and per-regime return attribution.
 
-- Python 3.10 or later.
-- Network access to install dependencies and retrieve market data from Yahoo Finance.
+---
 
-## Setup and run
+## Setup & Installation
 
-From the project directory, create and activate a virtual environment, install dependencies, and start the server:
+### 1. Create environment and install dependencies
 
 ```powershell
-cd C:\Users\q-fun\OneDrive\Desktop\aiml
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python -m uvicorn app:app --reload
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Leave the terminal running while you use the dashboard. Stop the server with `Ctrl+C`.
+### 2. Configure API credentials (optional, recommended for live feeds)
 
-If PowerShell prevents virtual-environment activation, run the server with the environment's executable directly:
+Copy `.env.example` to `.env` and populate your provider keys. Credentials stay strictly server-side in environment variables and are never exposed to frontend code.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn app:app --reload
+Copy-Item .env.example .env
 ```
 
-## Train the optional model
+Environment variables:
+- `UPSTOX_ACCESS_TOKEN` (and optional `UPSTOX_API_KEY`, `UPSTOX_API_SECRET`) — enables live Indian NSE historical & WebSocket feeds.
+- `ALPACA_API_KEY`, `ALPACA_SECRET_KEY`, `ALPACA_DATA_FEED=iex` — enables live US market historical & WebSocket feeds.
+- `REGIMEX_ENABLE_YFINANCE=true` — optional delayed fallback via Yahoo Finance.
+- `REGIMEX_DB_URL=sqlite:///regimex.db` — SQLAlchemy database URL.
 
-Training downloads recent five-minute data, creates heuristic proxy labels, evaluates a chronological holdout, then fits and saves a Random Forest pipeline as `regimex_model.joblib`. The trained model is used with five-minute bars; other intervals use the heuristic classifier instead.
+If no provider credentials are configured, RegimeX automatically falls back to Yahoo Finance (when online) and persists fetched candles/history in SQLite.
+
+### 3. Run the server
 
 ```powershell
-python train.py
+python -m uvicorn app:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-To select another supported Yahoo Finance ticker:
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
+
+### 4. Train the 4-regime Random Forest model
 
 ```powershell
-python train.py --symbol RELIANCE.NS
+python train.py --symbol "NIFTY 50" --interval 5m
+# Or for US markets:
+python train.py --symbol SPY --interval 5m
+# Or train directly from candles already persisted in SQLite:
+python train.py --symbol "NIFTY 50" --interval 5m --from-db
 ```
 
-Restart the server after training so it loads the newly saved model. The saved model is local and is not included in the repository.
+You can also trigger training directly from the dashboard UI (`Train model` button) or `POST /api/model/train`.
 
-## Data and API
+---
 
-The backend fetches up to 60 days of bars from Yahoo Finance and returns the most recent 360 bars. Select 5-, 15-, or 30-minute bars in the dashboard. Successful dashboard responses are cached briefly; use `force_refresh=true` to bypass that cache.
+## API & WebSocket Reference
 
-- `GET /` — serves the dashboard.
-- `GET /api/health` — returns `{"status":"online"}` when the API is available.
-- `GET /api/dashboard?symbol=NIFTY%2050&interval=5m` — returns bars, available features, model status, classification, and regime history. `interval` accepts `5m`, `15m`, or `30m`.
-- `GET /api/dashboard?symbol=NIFTY%2050&interval=15m&force_refresh=true` — fetches a fresh fifteen-minute snapshot.
+- `GET /` — Interactive dark dashboard UI
+- `GET /api/health` — Service health check
+- `GET /api/status` — System, provider capabilities, WebSocket stream status, and recent provider logs
+- `GET /api/symbols` — Supported Indian & US symbols, intervals, chart types, and regimes
+- `GET /api/dashboard?symbol=NIFTY%2050&interval=5m&force_refresh=false` — Full dashboard snapshot
+- `GET /api/market-data?symbol=SPY&interval=15m` — Validated OHLCV bars and provider status
+- `GET /api/candles?symbol=NIFTY%2050&interval=5m` — Persisted historical candles
+- `GET /api/regime/current?symbol=NIFTY%2050&interval=5m` — Latest regime, probabilities, indicators, volatility
+- `GET /api/regime/history?symbol=NIFTY%2050&limit=100` — Persistent prediction history from SQLite
+- `GET /api/regime/transitions?symbol=NIFTY%2050&limit=30` — Persistent regime transitions from SQLite
+- `GET /api/model/insights?symbol=NIFTY%2050&interval=5m` — Feature importance and local TreeSHAP contributions
+- `GET /api/model/performance` — Active model version metrics, classification report, and confusion matrix
+- `POST /api/model/train?symbol=NIFTY%2050&interval=5m` — Train & evaluate 4-regime model chronologically
+- `GET /api/backtest?symbol=NIFTY%2050&interval=5m&cost_bps=2.0` — Chronological backtest & regime attribution
+- `WS /ws/dashboard?symbol=NIFTY%2050&interval=5m` — Live dashboard updates & upstream tick stream
 
-Supported API symbols are `NIFTY 50`, `BANK NIFTY`, `RELIANCE`, `HDFC BANK`, `TCS`, `S&P 500`, and `NASDAQ 100`. The dashboard selector presents the first five.
+---
 
-VWAP dispersion requires usable volume. Training skips features that contain no usable values in the downloaded data, and the saved model records the feature subset it uses. Inference uses that same subset; the heuristic fallback requires only its own inputs. If required feature values are unavailable, classification remains unavailable rather than fabricating volume or VWAP data.
+## Running Automated Tests
 
-The five-second option is shown as unavailable because Yahoo Finance does not supply five-second bars. The API rejects `interval=5s` rather than resampling slower candles and presenting them as five-second market data. A provider with a genuine five-second feed would be needed to enable it.
+All tests use deterministic mock OHLCV data and isolated temporary SQLite databases—no API credentials or network access are required:
 
-## Project layout
+```powershell
+python -m pytest -v
+```
+
+---
+
+## Project Layout
 
 ```text
-app.py             FastAPI routes, market-data retrieval, inference, and API responses
-config.py          Symbols, regime names, feature names, and data/model settings
-features.py        OHLCV normalization and feature engineering
-train.py           Optional Random Forest training and evaluation
-requirements.txt   Python runtime dependencies
+app.py              FastAPI REST + WebSocket backend and snapshot orchestration
+config.py           Cross-market symbol specs, intervals, chart types, env config
+database.py         SQLAlchemy ORM models & SQLite persistence helpers
+providers.py        Upstox, Alpaca, and Yahoo Finance market data service
+features.py         OHLCV validation, technical indicators, causal features, Heikin-Ashi
+ml_engine.py        4-regime Random Forest, chronological evaluation, exact TreeSHAP
+backtest.py         Chronological walk-forward backtester & regime attribution
+live_stream.py      WebSocket ConnectionManager & Upstox/Alpaca WS listeners
+train.py            CLI training & SQLite model version registration
 static/
-  index.html       Dashboard structure
-  styles.css       Dark responsive dashboard styling
-  app.js           Dashboard interactions and chart rendering
+  index.html        Dark multi-market terminal layout
+  styles.css        Responsive dark theme styling
+  app.js            Multi-chart canvas engine, WS client, SHAP & backtest UI
+tests/              Pytest suite covering providers, features, ML/SHAP, DB, backtest, API
 ```
-
-## Configuration
-
-Edit `config.py` to adjust supported tickers, intervals, bar limits, model path, and feature definitions.
-# RegimeX-Intraday-Market-Regime-Classifier

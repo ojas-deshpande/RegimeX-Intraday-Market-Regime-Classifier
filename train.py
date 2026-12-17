@@ -1,69 +1,75 @@
-"""Train RegimeX's heuristic-label Random Forest from recent intraday bars."""
+"""Train RegimeX's 4-regime Random Forest model with chronological validation and SQLite versioning."""
 from __future__ import annotations
 
 import argparse
 import warnings
-import joblib
-import numpy as np
-import yfinance as yf
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import classification_report
-from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import make_pipeline
-from config import DEFAULT_SYMBOL, FEATURES, MODEL_PATH, REGIME_NAMES
-from features import engineer_features
+
+from config import DEFAULT_SYMBOL_KEY, INTERVAL, SYMBOL_SPECS
+from database import get_session, init_db, load_candles, record_model_version
+from ml_engine import train_and_evaluate
+from providers import MarketDataService
 
 
-def train(symbol: str = DEFAULT_SYMBOL) -> None:
-    bars = yf.download(symbol, period="60d", interval="5m", auto_adjust=True, progress=False)
-    if bars.empty:
-        raise RuntimeError(f"No intraday data returned for {symbol}. Check the symbol/data provider and try again.")
-    frame = engineer_features(bars)
-    # Transparent proxy labels: trend strength, then expansion plus range break.
-    breakout = (frame.realized_vol_ratio > 1.45) & (frame.atr_compression > 1.15) & (frame.price_efficiency > .42)
-    trend = (frame.price_efficiency > .48) & (frame.variance_ratio > 1.05) & ~breakout
-    frame["target"] = np.select([trend, breakout], [0, 2], default=1)
-    train_features = [name for name in FEATURES if frame[name].notna().any()]
-    unavailable_features = [name for name in FEATURES if name not in train_features]
-    if not train_features:
-        raise RuntimeError("No market features could be calculated from the downloaded bars.")
-    clean = frame[train_features + ["target"]].replace([np.inf, -np.inf], np.nan).dropna()
-    if len(clean) < 100:
-        details = ", ".join(
-            f"{name}: {int(frame[name].notna().sum())}" for name in FEATURES
+def train(symbol: str = DEFAULT_SYMBOL_KEY, interval: str = INTERVAL, from_db: bool = False) -> dict:
+    init_db()
+    if symbol not in SYMBOL_SPECS:
+        # Allow passing Yahoo ticker directly like ^NSEI or RELIANCE.NS
+        matched = next((k for k, v in SYMBOL_SPECS.items() if v.yahoo_ticker == symbol), None)
+        if matched is None:
+            raise ValueError(f"Unsupported symbol '{symbol}'. Choose one of: {', '.join(SYMBOL_SPECS)}")
+        symbol = matched
+
+    spec = SYMBOL_SPECS[symbol]
+    if from_db:
+        with get_session() as session:
+            bars, _provider, _status = load_candles(session, symbol, interval, limit=5000)
+        if bars.empty:
+            raise RuntimeError(f"No persisted candles found in database for {symbol} ({interval}).")
+    else:
+        service = MarketDataService()
+        result = service.fetch_ohlcv(symbol, interval=interval, limit=1500)
+        bars = result.df
+
+    summary = train_and_evaluate(
+        bars,
+        symbol=symbol,
+        interval=interval,
+        market_tz=spec.timezone,
+    )
+
+    with get_session() as session:
+        record_model_version(
+            session=session,
+            version_tag=summary["version_tag"],
+            model_path=summary["model_path"],
+            trained_symbol=symbol,
+            interval=interval,
+            features=summary["features"],
+            metrics=summary["metrics"],
+            feature_importance=summary["feature_importance"],
+            train_rows=summary["train_rows"],
+            test_rows=summary["test_rows"],
         )
-        raise RuntimeError(
-            f"Only {len(clean)} usable feature rows; at least 100 are needed. "
-            f"Non-null feature rows: {details}. Check the downloaded OHLCV data."
-        )
-    if unavailable_features:
-        print(
-            "Training without unavailable features: "
-            + ", ".join(unavailable_features)
-        )
-    # Chronological holdout keeps evaluation honest for time-series data.
-    split = int(len(clean) * .8)
-    X, y = clean[train_features], clean.target.astype(int)
-    model = make_pipeline(StandardScaler(), RandomForestClassifier(
-        n_estimators=350, max_depth=10, min_samples_leaf=4, class_weight="balanced_subsample",
-        random_state=42, n_jobs=-1,
-    ))
-    model.fit(X.iloc[:split], y.iloc[:split])
-    pred = model.predict(X.iloc[split:])
-    print(classification_report(y.iloc[split:], pred, labels=[0, 1, 2], target_names=REGIME_NAMES, zero_division=0))
-    model.fit(X, y)
-    joblib.dump(model, MODEL_PATH)
-    importance = model.named_steps["randomforestclassifier"].feature_importances_
+
+    metrics = summary["metrics"]
+    print(f"Model Version: {summary['version_tag']}")
+    print(f"Symbol: {symbol} ({interval}) | Train rows: {summary['train_rows']} | Test rows: {summary['test_rows']}")
+    print(f"Holdout Accuracy: {metrics['accuracy']:.4f} | Weighted F1: {metrics['f1_weighted']:.4f} | Macro F1: {metrics['f1_macro']:.4f}")
+    if metrics.get("cv_f1_mean") is not None:
+        print(f"TimeSeriesSplit CV Weighted F1: {metrics['cv_f1_mean']:.4f}")
     print("Feature importance:")
-    for name, score in sorted(zip(train_features, importance), key=lambda x: -x[1]):
-        print(f"  {name:24s} {score:.3f}")
-    print(f"Saved pipeline (scaler + model) to {MODEL_PATH} using {len(clean):,} rows from {symbol}.")
+    for item in summary["feature_importance"]:
+        print(f"  {item['name']:24s} {item['value']:.4f}")
+    print(f"Saved model bundle to {summary['model_path']} and recorded version in SQLite.")
+    return summary
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--symbol", default=DEFAULT_SYMBOL, help="Yahoo Finance ticker, e.g. ^NSEI or RELIANCE.NS")
+    parser.add_argument("--symbol", default=DEFAULT_SYMBOL_KEY, help="Symbol key (e.g. 'NIFTY 50', 'SPY', 'AAPL') or Yahoo ticker")
+    parser.add_argument("--interval", default=INTERVAL, help="Bar interval (1m, 5m, 15m, 30m, 1h, 1d)")
+    parser.add_argument("--from-db", action="store_true", help="Train using historical candles already persisted in SQLite")
     args = parser.parse_args()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        train(args.symbol)
+        train(args.symbol, args.interval, from_db=args.from_db)

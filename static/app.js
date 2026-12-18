@@ -2,11 +2,20 @@
   "use strict";
 
   const REGIMES = [
-    { name: "Bullish", short: "Bullish", color: "#4bd4a2" },
-    { name: "Bearish", short: "Bearish", color: "#f06f7c" },
-    { name: "Sideways", short: "Sideways", color: "#f5b942" },
-    { name: "High Volatility", short: "High Vol", color: "#fb4ca2" },
+    { name: "Bullish", short: "Bullish", color: "#22C55E" },
+    { name: "Bearish", short: "Bearish", color: "#EF4444" },
+    { name: "Sideways", short: "Sideways", color: "#9CA3AF" },
+    { name: "High Volatility", short: "High Vol", color: "#A78BFA" },
   ];
+
+  const TAB_TITLES = {
+    overview: "Overview",
+    "market-analysis": "Market Analysis",
+    "ai-intelligence": "AI Intelligence",
+    "regime-history": "Regime History",
+    "model-analytics": "Model Analytics",
+    settings: "Settings",
+  };
 
   const FEATURE_NAMES = {
     atr_compression: "ATR compression",
@@ -72,9 +81,12 @@
     chartPlaceholder: $("chartPlaceholder"),
     tooltip: $("chartTooltip"),
     resetChart: $("resetChart"),
+    equityChart: $("equityChart"),
   };
 
   let dashboard = null;
+  let lastBacktest = null;
+  let activeTab = "overview";
   let timer = null;
   let requestController = null;
   let ws = null;
@@ -83,7 +95,6 @@
   let endOffset = 0;
   let pointerStart = null;
   let hoverIndex = -1;
-  let lastRegime = null;
   let currentChartType = "candlestick";
   const activeOverlays = new Set(["ema"]);
 
@@ -139,6 +150,31 @@
     })[ch]);
   }
 
+  function switchTab(tabId) {
+    if (!TAB_TITLES[tabId]) return;
+    activeTab = tabId;
+    $("pageTitle").textContent = TAB_TITLES[tabId];
+
+    document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tab === tabId);
+    });
+    document.querySelectorAll(".tab-panel[data-tab-panel]").forEach((panel) => {
+      const isMatch = panel.dataset.tabPanel === tabId;
+      panel.hidden = !isMatch;
+      panel.classList.toggle("active", isMatch);
+    });
+
+    $("controlPanel").classList.remove("open");
+
+    if (tabId === "overview") {
+      requestAnimationFrame(drawChart);
+    } else if (tabId === "model-analytics" && lastBacktest) {
+      requestAnimationFrame(() => drawEquityCurve(lastBacktest.equity_curve));
+    } else if (tabId === "settings") {
+      fetchSystemStatus();
+    }
+  }
+
   function updateSymbolOptions() {
     const filter = elements.marketFilter.value;
     const prev = elements.symbol.value;
@@ -151,11 +187,8 @@
     }
     elements.symbol.innerHTML = html;
     const available = [...elements.symbol.options].map((o) => o.value);
-    if (available.includes(prev)) {
-      elements.symbol.value = prev;
-    } else if (available.length) {
-      elements.symbol.value = available[0];
-    }
+    if (available.includes(prev)) elements.symbol.value = prev;
+    else if (available.length) elements.symbol.value = available[0];
   }
 
   function setDataStatusPill(status, providerName, isMarketOpen) {
@@ -165,8 +198,9 @@
     const normalized = (status || "unavailable").toLowerCase();
     pill.className = `data-status-pill ${normalized}`;
     const openLabel = isMarketOpen === true ? "OPEN" : (isMarketOpen === false ? "CLOSED" : "");
-    const statusLabel = normalized.toUpperCase();
-    pill.textContent = providerName ? `${statusLabel} · ${providerName.toUpperCase()}${openLabel ? ` · ${openLabel}` : ""}` : statusLabel;
+    pill.textContent = providerName
+      ? `${normalized.toUpperCase()} · ${providerName.toUpperCase()}${openLabel ? ` · ${openLabel}` : ""}`
+      : normalized.toUpperCase();
 
     if (normalized === "live") {
       dot.className = "status-dot";
@@ -249,8 +283,8 @@
     $("headerMarketBadge").textContent = `/ ${data.market === "IN" ? "INDIA" : "UNITED STATES"} · ${data.exchange}`;
     $("engineInterval").textContent = data.interval.toUpperCase();
     $("chartHeading").textContent = `${data.interval_label} ${CHART_TYPE_LABELS[currentChartType]}`;
+    $("maSymbolMeta").textContent = `${data.symbol} · ${data.interval.toUpperCase()}`;
 
-    // Header price & change
     if (data.price && data.price.last !== null) {
       $("headerPrice").textContent = `${currencySymbol()}${formatPrice(data.price.last)}`;
       const chg = data.price.change || 0;
@@ -265,7 +299,6 @@
       $("headerChange").className = "price-change";
     }
 
-    // Data status & banner
     const prov = data.provider || {};
     setDataStatusPill(prov.data_status, prov.name, prov.is_market_open);
     const banner = $("stateBanner");
@@ -283,23 +316,15 @@
 
     $("lastUpdate").textContent = `UPDATED ${formatTimestamp(data.generated_at, { seconds: true })} ${tzShortCode()}`;
 
-    // Regime card
     $("regimeName").textContent = data.regime ? data.regime.name : "Not classified";
     $("confidenceCaption").textContent = data.regime
       ? `${data.model.available ? "RANDOM FOREST" : "HEURISTIC"} CONFIDENCE · ${(data.regime.confidence * 100).toFixed(1)}%`
       : "Classification unavailable";
-    const activeColor = data.regime ? REGIMES[data.regime.id].color : "#8290a4";
+    const activeColor = data.regime ? REGIMES[data.regime.id].color : "#9CA3AF";
     $("regimeCard").style.setProperty("--regime-color", activeColor);
-    if (data.regime && lastRegime !== null && lastRegime !== data.regime.id) {
-      const card = $("regimeCard");
-      card.classList.remove("changed");
-      requestAnimationFrame(() => card.classList.add("changed"));
-    }
-    lastRegime = data.regime ? data.regime.id : null;
 
     renderProbabilities(data.regime ? data.regime.probabilities : null);
 
-    // Metric cards
     const vol = data.volatility || {};
     $("atrValue").textContent = Number.isFinite(vol.atr_compression) ? `${vol.atr_compression.toFixed(2)}×` : "—";
     $("atrSubCaption").textContent = Number.isFinite(vol.realized_vol_ratio)
@@ -310,7 +335,6 @@
     $("barTime").textContent = formatTimestamp(data.latest_timestamp, { date: true });
     $("barCount").textContent = `${data.bar_count} BARS · ${data.interval.toUpperCase()} (${tzShortCode()})`;
 
-    // Model status
     $("modelConfidence").textContent = data.regime ? `${(data.regime.confidence * 100).toFixed(1)}%` : "—";
     $("modelDot").className = data.model.available ? "status-dot" : "status-dot status-dot-warn";
     $("modelStatus").textContent = data.model.available ? `${data.model.name} · online` : data.model.detail;
@@ -319,14 +343,19 @@
       : data.model.detail.toUpperCase();
 
     renderIndicators(data);
+    renderMarketAnalysisDetails(data);
     renderInsights(data);
+    renderFeatureVector(data.features || {});
     renderHistory(data.history || []);
+    renderPredictionLog(data.recent_predictions || []);
     renderPerformance(data);
 
     elements.chartPlaceholder.hidden = true;
     elements.chartWrap.hidden = false;
     elements.resetChart.disabled = false;
-    drawChart();
+    if (activeTab === "overview") {
+      drawChart();
+    }
   }
 
   function renderProbabilities(probabilities) {
@@ -402,10 +431,55 @@
     }
   }
 
+  function renderMarketAnalysisDetails(data) {
+    const vol = data.volatility || {};
+    const price = data.price || {};
+    const bars = data.bars || [];
+
+    $("volatilityDetailGrid").innerHTML = [
+      ["VOLATILITY STATE", vol.state || "—"],
+      ["VOLATILITY SCORE", Number.isFinite(vol.score) ? vol.score.toFixed(3) : "—"],
+      ["ATR COMPRESSION", Number.isFinite(vol.atr_compression) ? `${vol.atr_compression.toFixed(3)}×` : "—"],
+      ["REALIZED VOL RATIO", Number.isFinite(vol.realized_vol_ratio) ? `${vol.realized_vol_ratio.toFixed(3)}×` : "—"],
+      ["RV SHORT / LONG", `${Number.isFinite(vol.realized_vol_short) ? (vol.realized_vol_short * 100).toFixed(2) + "%" : "—"} / ${Number.isFinite(vol.realized_vol_long) ? (vol.realized_vol_long * 100).toFixed(2) + "%" : "—"}`],
+      ["BB BANDWIDTH", Number.isFinite(vol.bb_width) ? `${(vol.bb_width * 100).toFixed(2)}%` : "—"],
+    ].map(([k, v]) => `<div class="kv-item"><span>${k}</span><strong>${escapeHtml(v)}</strong></div>`).join("");
+
+    $("sessionStatsGrid").innerHTML = [
+      ["LAST PRICE", price.last !== null ? `${currencySymbol()}${formatPrice(price.last)}` : "—"],
+      ["PREVIOUS CLOSE", price.prev_close !== null ? `${currencySymbol()}${formatPrice(price.prev_close)}` : "—"],
+      ["BAR HIGH", price.high !== null ? `${currencySymbol()}${formatPrice(price.high)}` : "—"],
+      ["BAR LOW", price.low !== null ? `${currencySymbol()}${formatPrice(price.low)}` : "—"],
+      ["BAR VOLUME", formatVolume(price.volume)],
+      ["FEED LATENCY", data.provider?.latency_ms !== undefined ? `${data.provider.latency_ms} ms` : "—"],
+    ].map(([k, v]) => `<div class="kv-item"><span>${k}</span><strong>${escapeHtml(v)}</strong></div>`).join("");
+
+    $("candlesCountMeta").textContent = `${bars.length} BARS`;
+    const recentBars = bars.slice(-40).reverse();
+    if (!recentBars.length) {
+      $("candlesTableBody").innerHTML = '<tr><td class="table-empty" colspan="8">No validated candles available.</td></tr>';
+      return;
+    }
+    $("candlesTableBody").innerHTML = recentBars.map((b) => `
+      <tr>
+        <td>${formatTimestamp(b.time, { date: true })} ${tzShortCode()}</td>
+        <td class="align-right">${formatPrice(b.open)}</td>
+        <td class="align-right">${formatPrice(b.high)}</td>
+        <td class="align-right">${formatPrice(b.low)}</td>
+        <td class="align-right">${formatPrice(b.close)}</td>
+        <td class="align-right">${formatVolume(b.volume)}</td>
+        <td class="align-right">${Number.isFinite(b.rsi) ? b.rsi.toFixed(1) : "—"}</td>
+        <td class="align-right">${Number.isFinite(b.adx) ? b.adx.toFixed(1) : "—"}</td>
+      </tr>`).join("");
+  }
+
   function renderInsights(data) {
     const host = $("insightContent");
+    const overviewDrivers = $("overviewDrivers");
     if (!data.regime) {
-      host.innerHTML = `<div class="insight-empty">${escapeHtml(data.classification_error || "No classification available.")}</div>`;
+      const msg = `<div class="insight-empty">${escapeHtml(data.classification_error || "No classification available.")}</div>`;
+      host.innerHTML = msg;
+      overviewDrivers.innerHTML = msg;
       return;
     }
 
@@ -418,29 +492,33 @@
             ? ["variance_ratio", "atr_compression", "price_efficiency"]
             : ["realized_vol_ratio", "atr_compression", "bb_width"];
 
+      const driversHtml = `<div class="drivers-list">${drivers.map((name, i) => `
+        <div class="driver-item"><span class="driver-rank">${i + 1}</span>${FEATURE_NAMES[name] || name}</div>`).join("")}</div>`;
+
+      overviewDrivers.className = "";
+      overviewDrivers.innerHTML = driversHtml + `<div class="fallback-note">Heuristic mode active (${escapeHtml(data.model.name)}). Train a 4-regime Random Forest in AI Intelligence for TreeSHAP insights.</div>`;
+
       host.innerHTML = `
         <div class="insight-layout">
           <div>
             <div class="importance-heading">FEATURE IMPORTANCE</div>
-            <div class="insight-empty">Trained 4-regime model not loaded; showing heuristic inputs. Click "Train model" to fit Random Forest + TreeSHAP.</div>
+            <div class="insight-empty">Trained 4-regime model not loaded; showing causal heuristic inputs. Click <strong>Train 4-Regime Model</strong> above to fit Random Forest + TreeSHAP.</div>
           </div>
           <div>
             <div class="drivers-heading">HEURISTIC DRIVERS</div>
-            <div class="drivers-list">${drivers.map((name, i) => `
-              <div class="driver-item"><span class="driver-rank">${i + 1}</span>${FEATURE_NAMES[name] || name}</div>`).join("")}
-            </div>
+            ${driversHtml}
           </div>
         </div>
         <div class="fallback-note">Heuristic mode: ${escapeHtml(data.model.detail)}</div>`;
       return;
     }
 
-    const sortedImp = [...data.feature_importance].sort((a, b) => b.value - a.value).slice(0, 7);
+    const sortedImp = [...data.feature_importance].sort((a, b) => b.value - a.value).slice(0, 8);
     const maxImp = Math.max(...sortedImp.map((i) => i.value), 0.0001);
 
     let shapHtml = '<div class="insight-empty">SHAP breakdown unavailable.</div>';
     if (data.shap && Array.isArray(data.shap.contributions)) {
-      const contribs = data.shap.contributions.slice(0, 7);
+      const contribs = data.shap.contributions.slice(0, 8);
       const maxShap = Math.max(...contribs.map((c) => c.abs_shap), 0.0001);
       shapHtml = `
         <div class="shap-list">
@@ -457,8 +535,19 @@
               </div>`;
           }).join("")}
         </div>
-        <div style="margin-top:8px;color:#6e7e94;font-size:8px;font-family:var(--mono);">
+        <div style="margin-top:10px;color:#71717A;font-size:9px;font-family:var(--mono);">
           Base: ${(data.shap.base_value * 100).toFixed(1)}% → Pred: ${(data.shap.predicted_probability * 100).toFixed(1)}% (${escapeHtml(data.shap.predicted_regime_name)})
+        </div>`;
+
+      overviewDrivers.className = "";
+      overviewDrivers.innerHTML = `
+        <div class="drivers-list">
+          ${contribs.slice(0, 3).map((c, i) => `
+            <div class="driver-item">
+              <span class="driver-rank">${i + 1}</span>
+              <span style="flex:1">${FEATURE_NAMES[c.feature] || escapeHtml(c.feature)}</span>
+              <span class="shap-val ${c.shap_value >= 0 ? "pos" : "neg"}">${c.shap_value >= 0 ? "+" : ""}${(c.shap_value * 100).toFixed(1)}%</span>
+            </div>`).join("")}
         </div>`;
     }
 
@@ -481,13 +570,30 @@
       </div>`;
   }
 
-  function renderHistory(history) {
-    const body = $("historyBody");
-    if (!history.length) {
-      body.innerHTML = '<tr><td class="table-empty" colspan="5">No persisted regime transitions yet for this symbol.</td></tr>';
+  function renderFeatureVector(features) {
+    const entries = Object.entries(features);
+    if (!entries.length) {
+      $("featureVectorGrid").innerHTML = '<div class="insight-empty">No features available.</div>';
       return;
     }
-    body.innerHTML = [...history].reverse().map((entry) => {
+    $("featureVectorGrid").innerHTML = entries.map(([k, v]) => `
+      <div class="kv-item">
+        <span>${escapeHtml((FEATURE_NAMES[k] || k).toUpperCase())}</span>
+        <strong>${Number.isFinite(v) ? v.toFixed(4) : "—"}</strong>
+      </div>`).join("");
+  }
+
+  function renderHistory(history) {
+    const fullBody = $("historyBody");
+    const ovBody = $("overviewHistoryBody");
+    if (!history.length) {
+      fullBody.innerHTML = '<tr><td class="table-empty" colspan="5">No persisted regime transitions yet for this symbol.</td></tr>';
+      ovBody.innerHTML = '<tr><td class="table-empty" colspan="4">No transitions available yet.</td></tr>';
+      return;
+    }
+
+    const reversed = [...history].reverse();
+    fullBody.innerHTML = reversed.map((entry) => {
       const reg = REGIMES[entry.regime_id] || REGIMES[2];
       const fromText = entry.from_regime_name ? `${escapeHtml(entry.from_regime_name)} → ` : "";
       const priceText = Number.isFinite(entry.price) ? `${currencySymbol()}${formatPrice(entry.price)}` : "—";
@@ -500,6 +606,40 @@
           <td class="align-right">${(entry.confidence * 100).toFixed(0)}%</td>
         </tr>`;
     }).join("");
+
+    ovBody.innerHTML = reversed.slice(0, 5).map((entry) => {
+      const reg = REGIMES[entry.regime_id] || REGIMES[2];
+      const fromText = entry.from_regime_name ? `${escapeHtml(entry.from_regime_name)} → ` : "";
+      return `
+        <tr>
+          <td>${formatTimestamp(entry.time, { date: true })}</td>
+          <td><span class="history-regime"><i class="history-marker" style="background:${reg.color}"></i>${fromText}${escapeHtml(reg.short)}</span></td>
+          <td>${entry.duration_minutes ? `${entry.duration_minutes}m` : "—"}</td>
+          <td class="align-right">${(entry.confidence * 100).toFixed(0)}%</td>
+        </tr>`;
+    }).join("");
+  }
+
+  function renderPredictionLog(preds) {
+    const body = $("predictionLogBody");
+    $("predHistoryMeta").textContent = `LATEST ${preds.length}`;
+    if (!preds.length) {
+      body.innerHTML = '<tr><td class="table-empty" colspan="6">No persisted predictions yet.</td></tr>';
+      return;
+    }
+    body.innerHTML = [...preds].reverse().map((p) => {
+      const reg = REGIMES[p.regime_id] || REGIMES[2];
+      const probs = p.probabilities || [0, 0, 0, 0];
+      return `
+        <tr>
+          <td>${formatTimestamp(p.time, { date: true })}</td>
+          <td><span class="history-regime"><i class="history-marker" style="background:${reg.color}"></i>${escapeHtml(reg.short)}</span></td>
+          <td class="align-right">${(probs[0] * 100).toFixed(0)}%</td>
+          <td class="align-right">${(probs[1] * 100).toFixed(0)}%</td>
+          <td class="align-right">${(probs[2] * 100).toFixed(0)}%</td>
+          <td class="align-right">${(probs[3] * 100).toFixed(0)}%</td>
+        </tr>`;
+    }).join("");
   }
 
   function renderPerformance(data) {
@@ -509,7 +649,7 @@
     if (!perf || !perf.metrics) {
       tagEl.textContent = "HEURISTIC / NO SAVED VERSION";
       host.innerHTML = `
-        <div class="insight-empty">No 4-regime trained model metrics stored yet. Click <strong>Train model</strong> above (or run <code>python train.py</code>) to evaluate chronological holdout metrics and log a model version in SQLite.</div>
+        <div class="insight-empty">No 4-regime trained model metrics stored yet. Go to <strong>AI Intelligence</strong> and click <strong>Train 4-Regime Model</strong> (or run <code>python train.py</code>) to evaluate chronological holdout metrics.</div>
         <div class="provider-pills">
           <span class="provider-pill ok">Active Provider: ${escapeHtml((data.provider?.name || "—").toUpperCase())}</span>
           <span class="provider-pill">Status: ${escapeHtml((data.provider?.data_status || "—").toUpperCase())}</span>
@@ -540,10 +680,69 @@
       </div>
       ${cmHtml}
       <div class="provider-pills">
-        <span class="provider-pill ok">Trained On: ${escapeHtml(perf.trained_symbol || "—")} (${escapeHtml(perf.interval || "—")})</span>
-        <span class="provider-pill">Feed: ${escapeHtml((data.provider?.name || "—").toUpperCase())}</span>
+        <span class="provider-pill violet">Trained On: ${escapeHtml(perf.trained_symbol || "—")} (${escapeHtml(perf.interval || "—")})</span>
+        <span class="provider-pill ok">Feed: ${escapeHtml((data.provider?.name || "—").toUpperCase())}</span>
         <span class="provider-pill">Latency: ${data.provider?.latency_ms ?? "—"} ms</span>
       </div>`;
+  }
+
+  function drawEquityCurve(curve) {
+    if (!curve || !curve.length || !elements.equityChart) return;
+    const canvas = elements.equityChart;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const vals = curve.flatMap((p) => [p.strategy, p.benchmark]);
+    const minV = Math.min(...vals);
+    const maxV = Math.max(...vals);
+    const span = (maxV - minV) || 0.01;
+    const pad = span * 0.1;
+    const lo = minV - pad;
+    const hi = maxV + pad;
+    const left = 14;
+    const right = 58;
+    const top = 12;
+    const bottom = height - 24;
+    const plotW = Math.max(20, width - left - right);
+    const plotH = bottom - top;
+    const yOf = (v) => top + (hi - v) / (hi - lo) * plotH;
+
+    ctx.fillStyle = "#1A1B1E";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.font = "9px 'DM Mono', monospace";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i <= 3; i += 1) {
+      const y = top + plotH * i / 3;
+      const val = hi - (hi - lo) * i / 3;
+      ctx.strokeStyle = "#26282e";
+      ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - right + 4, y); ctx.stroke();
+      ctx.fillStyle = "#71717A";
+      ctx.fillText(val.toFixed(3), width - 6, y);
+    }
+
+    const drawSeries = (key, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      curve.forEach((pt, idx) => {
+        const x = left + idx * (plotW / Math.max(1, curve.length - 1));
+        const y = yOf(pt[key]);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    };
+
+    drawSeries("benchmark", "#71717A");
+    drawSeries("strategy", "#A78BFA");
   }
 
   async function runBacktestRequest() {
@@ -558,6 +757,7 @@
       const resp = await fetch(`/api/backtest?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(interval)}`);
       const bt = await resp.json();
       if (!resp.ok) throw new Error(bt.detail || "Backtest failed.");
+      lastBacktest = bt;
       const sCls = bt.strategy_return_pct >= 0 ? "up" : "down";
       const bCls = bt.benchmark_return_pct >= 0 ? "up" : "down";
       host.innerHTML = `
@@ -585,6 +785,8 @@
               </tr>`).join("")}
           </tbody>
         </table>`;
+      $("equityCurveCard").hidden = false;
+      requestAnimationFrame(() => drawEquityCurve(bt.equity_curve));
     } catch (err) {
       host.innerHTML = `<div class="insight-empty">${escapeHtml(err.message)}</div>`;
     } finally {
@@ -613,7 +815,48 @@
       banner.textContent = `Model training failed: ${err.message}`;
     } finally {
       btn.disabled = false;
-      btn.textContent = "Train model";
+      btn.textContent = "Train 4-Regime Model";
+    }
+  }
+
+  async function fetchSystemStatus() {
+    const host = $("systemStatusContent");
+    const logsBody = $("providerLogsBody");
+    try {
+      const resp = await fetch("/api/status", { cache: "no-store" });
+      const st = await resp.json();
+      if (!resp.ok) throw new Error("Unable to fetch status.");
+
+      const p = st.providers || {};
+      const s = st.streams || {};
+      host.innerHTML = `
+        <div class="kv-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
+          <div class="kv-item"><span>UPSTOX (INDIA)</span><strong>${p.upstox?.configured ? "Configured" : "Not configured"}</strong></div>
+          <div class="kv-item"><span>ALPACA (US)</span><strong>${p.alpaca?.configured ? `Configured (${escapeHtml(p.alpaca.feed || "iex")})` : "Not configured"}</strong></div>
+          <div class="kv-item"><span>YAHOO FALLBACK</span><strong>${p.yfinance?.configured ? "Enabled (Delayed)" : "Disabled"}</strong></div>
+          <div class="kv-item"><span>WEBSOCKET CLIENTS</span><strong>${s.websocket_clients ?? 0} active</strong></div>
+          <div class="kv-item"><span>MODEL LOADED</span><strong>${st.model?.loaded ? "4-Regime RF" : "Heuristic fallback"}</strong></div>
+          <div class="kv-item"><span>ACTIVE VERSION</span><strong>${escapeHtml(st.model?.active_version || "None")}</strong></div>
+        </div>`;
+
+      const logs = st.recent_provider_logs || [];
+      if (!logs.length) {
+        logsBody.innerHTML = '<tr><td class="table-empty" colspan="8">No provider logs recorded yet.</td></tr>';
+      } else {
+        logsBody.innerHTML = logs.map((l) => `
+          <tr>
+            <td>${formatTimestamp(l.created_at, { date: true, seconds: true })}</td>
+            <td>${escapeHtml(l.provider)}</td>
+            <td>${escapeHtml(l.symbol)}</td>
+            <td>${escapeHtml(l.interval)}</td>
+            <td>${escapeHtml(l.status)}</td>
+            <td class="align-right">${l.bar_count}</td>
+            <td class="align-right">${l.latency_ms !== null ? `${l.latency_ms}ms` : "—"}</td>
+            <td>${escapeHtml(l.message)}</td>
+          </tr>`).join("");
+      }
+    } catch (err) {
+      host.innerHTML = `<div class="insight-empty">${escapeHtml(err.message)}</div>`;
     }
   }
 
@@ -666,7 +909,7 @@
   }
 
   function drawChart() {
-    if (!dashboard || elements.chartWrap.hidden) return;
+    if (!dashboard || elements.chartWrap.hidden || activeTab !== "overview") return;
     const { ctx, width, height } = chartBounds();
     const bars = dashboard.bars || [];
     if (!bars.length) return;
@@ -709,12 +952,8 @@
     const bodyWidth = Math.max(1.5, Math.min(10, step * 0.62));
 
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = "#0e131b";
+    ctx.fillStyle = "#1A1B1E";
     ctx.fillRect(0, 0, width, height);
-
-    const activeColor = dashboard.regime ? REGIMES[dashboard.regime.id].color : "#8290a4";
-    ctx.fillStyle = `${activeColor}08`;
-    ctx.fillRect(left, top, plotWidth, priceBottom - top);
 
     ctx.font = "9px 'DM Mono', monospace";
     ctx.textAlign = "right";
@@ -722,32 +961,27 @@
     for (let line = 0; line <= 4; line += 1) {
       const y = top + plotHeight * line / 4;
       const value = high - (high - low) * line / 4;
-      ctx.strokeStyle = "rgba(151, 165, 185, .09)";
+      ctx.strokeStyle = "#26282e";
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - right + 5, y); ctx.stroke();
-      ctx.fillStyle = "#8290a4";
+      ctx.fillStyle = "#71717A";
       ctx.fillText(formatPrice(value), width - 8, y);
     }
 
     const maxVolumeHeight = volumeBottom - volumeTop;
-    ctx.strokeStyle = "rgba(151, 165, 185, .11)";
+    ctx.strokeStyle = "#303238";
     ctx.beginPath(); ctx.moveTo(left, volumeTop - 8); ctx.lineTo(width - right + 5, volumeTop - 8); ctx.stroke();
 
-    // Bollinger Bands fill + lines (behind bars)
     if (activeOverlays.has("bb")) {
-      drawLineSeries(ctx, visible, "bb_upper", left, step, priceY, "rgba(148, 163, 184, 0.45)", 1, [3, 3]);
-      drawLineSeries(ctx, visible, "bb_middle", left, step, priceY, "rgba(148, 163, 184, 0.3)", 1);
-      drawLineSeries(ctx, visible, "bb_lower", left, step, priceY, "rgba(148, 163, 184, 0.45)", 1, [3, 3]);
+      drawLineSeries(ctx, visible, "bb_upper", left, step, priceY, "rgba(161, 161, 170, 0.45)", 1, [3, 3]);
+      drawLineSeries(ctx, visible, "bb_middle", left, step, priceY, "rgba(161, 161, 170, 0.25)", 1);
+      drawLineSeries(ctx, visible, "bb_lower", left, step, priceY, "rgba(161, 161, 170, 0.45)", 1, [3, 3]);
     }
 
     const transitions = new Map((dashboard.history || []).map((item) => [new Date(item.time).getTime(), item.regime_id]));
 
-    // Area chart mode
     if (currentChartType === "area") {
       ctx.save();
-      const grad = ctx.createLinearGradient(0, top, 0, priceBottom);
-      grad.addColorStop(0, `${activeColor}45`);
-      grad.addColorStop(1, `${activeColor}02`);
       ctx.beginPath();
       visible.forEach((bar, i) => {
         const x = left + i * step + step / 2;
@@ -756,7 +990,7 @@
         else ctx.lineTo(x, y);
       });
       ctx.lineWidth = 2;
-      ctx.strokeStyle = activeColor;
+      ctx.strokeStyle = "#A78BFA";
       ctx.stroke();
 
       const lastX = left + (visible.length - 1) * step + step / 2;
@@ -764,7 +998,7 @@
       ctx.lineTo(lastX, priceBottom);
       ctx.lineTo(firstX, priceBottom);
       ctx.closePath();
-      ctx.fillStyle = grad;
+      ctx.fillStyle = "rgba(167, 139, 250, 0.12)";
       ctx.fill();
       ctx.restore();
     }
@@ -776,7 +1010,7 @@
       const l = barSeriesValue(bar, "low");
       const c = barSeriesValue(bar, "close");
       const up = c >= o;
-      const color = up ? "#42cfa4" : "#f06f7c";
+      const color = up ? "#22C55E" : "#EF4444";
       const openY = priceY(o);
       const closeY = priceY(c);
       const highY = priceY(h);
@@ -804,33 +1038,31 @@
         ctx.stroke();
       }
 
-      // Volume bars
       const volumeHeight = Math.max(1, (bar.volume || 0) / maxVolume * maxVolumeHeight);
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = 0.38;
       ctx.fillRect(x - bodyWidth / 2, volumeBottom - volumeHeight, bodyWidth, volumeHeight);
       ctx.globalAlpha = 1;
 
-      // Transition markers
       const regime = transitions.get(new Date(bar.time).getTime());
       if (regime !== undefined && REGIMES[regime]) {
         ctx.save();
         ctx.setLineDash([2, 4]);
-        ctx.strokeStyle = `${REGIMES[regime].color}b0`;
+        ctx.strokeStyle = `${REGIMES[regime].color}b5`;
         ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, volumeBottom); ctx.stroke();
         ctx.restore();
       }
     });
 
     if (activeOverlays.has("ema")) {
-      drawLineSeries(ctx, visible, "ema_9", left, step, priceY, "#22d3ee", 1.25);
-      drawLineSeries(ctx, visible, "ema_21", left, step, priceY, "#f5b942", 1.25);
+      drawLineSeries(ctx, visible, "ema_9", left, step, priceY, "#A78BFA", 1.3);
+      drawLineSeries(ctx, visible, "ema_21", left, step, priceY, "#9CA3AF", 1.2);
     }
     if (activeOverlays.has("vwap")) {
-      drawLineSeries(ctx, visible, "vwap", left, step, priceY, "#fb4ca2", 1.3, [4, 2]);
+      drawLineSeries(ctx, visible, "vwap", left, step, priceY, "#F59E0B", 1.3, [4, 2]);
     }
 
     const labels = 5;
-    ctx.fillStyle = "#69778b";
+    ctx.fillStyle = "#71717A";
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     for (let index = 0; index <= labels; index += 1) {
@@ -838,7 +1070,7 @@
       const x = left + barIndex * step + step / 2;
       ctx.fillText(formatTimestamp(visible[barIndex].time, { date: true }), x, volumeBottom + 8);
     }
-    ctx.fillStyle = "#748297";
+    ctx.fillStyle = "#71717A";
     ctx.textAlign = "left";
     ctx.fillText("VOL", left, volumeTop - 5);
 
@@ -847,7 +1079,7 @@
       const x = left + hoverIndex * step + step / 2;
       ctx.save();
       ctx.setLineDash([3, 4]);
-      ctx.strokeStyle = "rgba(211, 221, 235, .55)";
+      ctx.strokeStyle = "rgba(244, 244, 245, .45)";
       ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, volumeBottom); ctx.stroke();
       ctx.restore();
       showTooltip(bar, x, priceY(barSeriesValue(bar, "close")), width, height);
@@ -965,6 +1197,13 @@
     });
   });
 
+  document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+  document.querySelectorAll(".jump-tab[data-jump-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.jumpTab));
+  });
+
   function connectWebSocket() {
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
       return;
@@ -1049,7 +1288,6 @@
     dashboard = null;
     visibleCount = 100;
     endOffset = 0;
-    lastRegime = null;
     elements.chartWrap.hidden = true;
     elements.chartPlaceholder.hidden = false;
     elements.chartPlaceholder.innerHTML = `
@@ -1071,22 +1309,22 @@
   $("headerRefreshButton").addEventListener("click", () => refreshData(true));
   $("runBacktestBtn").addEventListener("click", runBacktestRequest);
   $("trainModelBtn").addEventListener("click", trainModelRequest);
+  $("refreshStatusBtn").addEventListener("click", fetchSystemStatus);
 
-  $("settingsButton").addEventListener("click", () => {
-    const panel = $("controlPanel");
-    panel.classList.toggle("open");
-    if (panel.classList.contains("open")) elements.symbol.focus();
-  });
   $("menuButton").addEventListener("click", () => $("controlPanel").classList.toggle("open"));
   document.addEventListener("pointerdown", (event) => {
     const panel = $("controlPanel");
-    if (panel.classList.contains("open") && !panel.contains(event.target) &&
-      event.target !== $("menuButton") && event.target !== $("settingsButton")) {
+    if (panel.classList.contains("open") && !panel.contains(event.target) && event.target !== $("menuButton")) {
       panel.classList.remove("open");
     }
   });
 
-  window.addEventListener("resize", () => requestAnimationFrame(drawChart));
+  window.addEventListener("resize", () => {
+    requestAnimationFrame(drawChart);
+    if (activeTab === "model-analytics" && lastBacktest) {
+      requestAnimationFrame(() => drawEquityCurve(lastBacktest.equity_curve));
+    }
+  });
   if ("ResizeObserver" in window) {
     new ResizeObserver(() => requestAnimationFrame(drawChart)).observe(elements.chart);
   }

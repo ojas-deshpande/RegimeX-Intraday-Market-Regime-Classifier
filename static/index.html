@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0b0e14">
-    <title>RegimeX — Cross-Market AI Regime Intelligence</title>
+    <meta name="theme-color" content="#101112">
+    <title>RegimeX — Cross-Market AI Regime Terminal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -12,12 +12,44 @@
   </head>
   <body>
     <div class="app-shell">
-      <aside class="control-panel" id="controlPanel" aria-label="Market controls">
+      <aside class="control-panel" id="controlPanel" aria-label="Terminal navigation and controls">
         <a class="brand" href="/" aria-label="RegimeX home">
           <span class="brand-mark" aria-hidden="true">R<span>×</span></span>
-          <span class="brand-copy"><strong>REGIMEX</strong><small>CROSS-MARKET AI</small></span>
+          <span class="brand-copy">
+            <strong>REGIMEX</strong>
+            <small>REGIME TERMINAL</small>
+          </span>
         </a>
 
+        <nav class="nav-menu" aria-label="Dashboard sections">
+          <div class="nav-heading">WORKSPACE</div>
+          <button type="button" class="nav-item active" data-tab="overview">
+            <span class="nav-icon" aria-hidden="true">◫</span>
+            <span>Overview</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="market-analysis">
+            <span class="nav-icon" aria-hidden="true">▤</span>
+            <span>Market Analysis</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="ai-intelligence">
+            <span class="nav-icon" aria-hidden="true">◈</span>
+            <span>AI Intelligence</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="regime-history">
+            <span class="nav-icon" aria-hidden="true">◷</span>
+            <span>Regime History</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="model-analytics">
+            <span class="nav-icon" aria-hidden="true">▥</span>
+            <span>Model Analytics</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="settings">
+            <span class="nav-icon" aria-hidden="true">⚙</span>
+            <span>Settings</span>
+          </button>
+        </nav>
+
+        <div class="control-divider"></div>
         <div class="control-heading">MARKET CONTROLS</div>
 
         <label class="field-label" for="marketFilter">Market</label>
@@ -60,24 +92,8 @@
           <option value="1d">1 day</option>
         </select>
 
-        <label class="field-label" for="chartTypeSelect">Chart type</label>
-        <select id="chartTypeSelect" class="control-select">
-          <option value="candlestick" selected>Candlestick</option>
-          <option value="heikin_ashi">Heikin-Ashi</option>
-          <option value="ohlc">OHLC Bars</option>
-          <option value="area">Line / Area</option>
-        </select>
-
-        <label class="field-label" for="refreshSelect">Auto refresh</label>
-        <select id="refreshSelect" class="control-select">
-          <option value="0">Off (WebSocket only)</option>
-          <option value="15">15 seconds</option>
-          <option value="30" selected>30 seconds</option>
-          <option value="60">60 seconds</option>
-        </select>
-
         <div class="control-divider"></div>
-        <div class="control-heading">CONNECTIONS &amp; DATA</div>
+        <div class="control-heading">CONNECTIONS</div>
         <div class="connection-row">
           <span class="status-dot status-dot-neutral" id="feedDot"></span>
           <span><strong>Market feed</strong><small id="feedStatus">Connecting…</small></span>
@@ -94,17 +110,16 @@
         <button class="button button-primary refresh-button" id="refreshButton" type="button">
           <span aria-hidden="true">↻</span> Refresh data
         </button>
-        <p class="sidebar-note" id="providerNote">Routes IN via Upstox, US via Alpaca, with Yahoo Finance fallback and SQLite history.</p>
-        <div class="sidebar-footer"><span>REGIMEX TERMINAL</span><span>ENGINE · <span id="engineInterval">5M</span></span></div>
+        <div class="sidebar-footer"><span>REGIMEX v2</span><span>ENGINE · <span id="engineInterval">5M</span></span></div>
       </aside>
 
       <main class="main-content">
         <header class="topbar">
           <div class="page-heading">
-            <button class="icon-button mobile-menu" id="menuButton" type="button" aria-label="Toggle market controls">☰</button>
+            <button class="icon-button mobile-menu" id="menuButton" type="button" aria-label="Toggle navigation">☰</button>
             <div>
               <div class="eyebrow">MARKET MONITOR <span id="headerMarketBadge">/ INDIA · NSE</span></div>
-              <h1>Cross-Market Regime Intelligence</h1>
+              <h1 id="pageTitle">Overview</h1>
             </div>
           </div>
           <div class="topbar-right">
@@ -116,165 +131,344 @@
             <div class="data-status-pill" id="dataStatusPill">CONNECTING</div>
             <div class="local-clock"><time id="localTime">--:--:--</time><small id="lastUpdate">WAITING FOR DATA</small></div>
             <button class="icon-button" id="headerRefreshButton" type="button" aria-label="Refresh market data" title="Refresh data">↻</button>
-            <button class="icon-button" id="settingsButton" type="button" aria-label="Open market controls" title="Market controls">⚙</button>
           </div>
         </header>
 
         <div class="state-banner" id="stateBanner" role="status" hidden></div>
 
-        <section class="metric-grid" aria-label="Current market metrics">
-          <article class="metric-card regime-card" id="regimeCard">
-            <div class="card-label">CURRENT REGIME</div>
-            <div class="regime-name" id="regimeName">Waiting for feed</div>
-            <div class="metric-caption" id="confidenceCaption">Model confidence · —</div>
-            <div class="regime-rule"></div>
-          </article>
-          <article class="metric-card probability-card">
-            <div class="card-label">REGIME PROBABILITIES</div>
-            <div class="probability-list" id="probabilityList">
-              <div class="probability-empty">Waiting for classification</div>
+        <!-- TAB 1: OVERVIEW -->
+        <section class="tab-panel active" id="tab-overview" data-tab-panel="overview">
+          <section class="metric-grid" aria-label="Current market metrics">
+            <article class="metric-card regime-card" id="regimeCard">
+              <div class="card-label">CURRENT REGIME</div>
+              <div class="regime-name" id="regimeName">Waiting for feed</div>
+              <div class="metric-caption" id="confidenceCaption">Model confidence · —</div>
+              <div class="regime-rule"></div>
+            </article>
+            <article class="metric-card probability-card">
+              <div class="card-label">REGIME PROBABILITIES</div>
+              <div class="probability-list" id="probabilityList">
+                <div class="probability-empty">Waiting for classification</div>
+              </div>
+            </article>
+            <article class="metric-card">
+              <div class="card-label">ATR COMPRESSION</div>
+              <div class="metric-value" id="atrValue">—</div>
+              <div class="metric-caption" id="atrSubCaption">14-BAR / 60-BAR ATR</div>
+            </article>
+            <article class="metric-card">
+              <div class="card-label">VOLATILITY ANALYSIS</div>
+              <div class="metric-value violet-text" id="volatilityValue">—</div>
+              <div class="metric-caption" id="volatilityState">REALIZED VOL · —</div>
+            </article>
+            <article class="metric-card">
+              <div class="card-label">LATEST BAR</div>
+              <div class="metric-value" id="barTime">—</div>
+              <div class="metric-caption" id="barCount">5-MINUTE INTERVAL</div>
+            </article>
+          </section>
+
+          <section class="section-block chart-section" aria-labelledby="chartHeading">
+            <div class="section-heading chart-section-heading">
+              <div><span class="section-kicker">PRICE ACTION</span><h2 id="chartHeading">5-minute Candlestick</h2></div>
+              <div class="chart-toolbar">
+                <div class="segmented-group" id="chartTypePills" role="group" aria-label="Chart type">
+                  <button type="button" class="seg-btn active" data-chart-type="candlestick">Candles</button>
+                  <button type="button" class="seg-btn" data-chart-type="heikin_ashi">Heikin-Ashi</button>
+                  <button type="button" class="seg-btn" data-chart-type="ohlc">OHLC Bars</button>
+                  <button type="button" class="seg-btn" data-chart-type="area">Area</button>
+                </div>
+                <div class="overlay-toggles" role="group" aria-label="Technical overlays">
+                  <button type="button" class="overlay-btn active" data-overlay="ema">EMA 9/21</button>
+                  <button type="button" class="overlay-btn" data-overlay="bb">BB</button>
+                  <button type="button" class="overlay-btn" data-overlay="vwap">VWAP</button>
+                </div>
+                <span class="chart-legend">
+                  <i class="legend-swatch bullish"></i>Bullish
+                  <i class="legend-swatch bearish"></i>Bearish
+                  <i class="legend-swatch sideways"></i>Sideways
+                  <i class="legend-swatch highvol"></i>High Vol
+                </span>
+                <button class="button button-subtle" id="resetChart" type="button" disabled>Reset view</button>
+              </div>
             </div>
-          </article>
-          <article class="metric-card">
-            <div class="card-label">ATR COMPRESSION</div>
-            <div class="metric-value" id="atrValue">—</div>
-            <div class="metric-caption" id="atrSubCaption">14-BAR / 60-BAR ATR</div>
-          </article>
-          <article class="metric-card">
-            <div class="card-label">VOLATILITY ANALYSIS</div>
-            <div class="metric-value pink-text" id="volatilityValue">—</div>
-            <div class="metric-caption" id="volatilityState">REALIZED VOL · —</div>
-          </article>
-          <article class="metric-card">
-            <div class="card-label">LATEST BAR</div>
-            <div class="metric-value green-text" id="barTime">—</div>
-            <div class="metric-caption" id="barCount">5-MINUTE INTERVAL</div>
-          </article>
+            <div class="chart-card">
+              <div class="chart-placeholder" id="chartPlaceholder">
+                <div class="chart-skeleton" aria-hidden="true"></div>
+                <strong>Connecting to market feed</strong>
+                <span>Chart data will appear when bars are available.</span>
+              </div>
+              <div class="chart-wrap" id="chartWrap" hidden>
+                <canvas id="priceChart" role="img" aria-label="Interactive trading chart for market data"></canvas>
+                <div class="chart-tooltip" id="chartTooltip" role="status"></div>
+                <div class="chart-instructions">DRAG TO PAN <span>·</span> SCROLL TO ZOOM</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="two-col-grid">
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">AI SUMMARY</span><h2>Top Regime Drivers</h2></div>
+                <button type="button" class="button button-subtle jump-tab" data-jump-tab="ai-intelligence">Open AI Intelligence →</button>
+              </div>
+              <div id="overviewDrivers" class="insight-empty">Waiting for classification…</div>
+            </article>
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">LATEST TRANSITIONS</span><h2>Recent Regime Switches</h2></div>
+                <button type="button" class="button button-subtle jump-tab" data-jump-tab="regime-history">View Full History →</button>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead><tr><th>TIME</th><th>TRANSITION</th><th>DURATION</th><th class="align-right">CONF.</th></tr></thead>
+                  <tbody id="overviewHistoryBody"><tr><td class="table-empty" colspan="4">No transitions available yet.</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+          </section>
         </section>
 
-        <section class="section-block chart-section" aria-labelledby="chartHeading">
-          <div class="section-heading chart-section-heading">
-            <div><span class="section-kicker">PRICE ACTION</span><h2 id="chartHeading">5-minute Candlestick</h2></div>
-            <div class="chart-toolbar">
-              <div class="segmented-group" id="chartTypePills" role="group" aria-label="Chart type">
-                <button type="button" class="seg-btn active" data-chart-type="candlestick">Candles</button>
-                <button type="button" class="seg-btn" data-chart-type="heikin_ashi">Heikin-Ashi</button>
-                <button type="button" class="seg-btn" data-chart-type="ohlc">OHLC Bars</button>
-                <button type="button" class="seg-btn" data-chart-type="area">Area</button>
-              </div>
-              <div class="overlay-toggles" role="group" aria-label="Technical overlays">
-                <button type="button" class="overlay-btn active" data-overlay="ema">EMA 9/21</button>
-                <button type="button" class="overlay-btn" data-overlay="bb">BB</button>
-                <button type="button" class="overlay-btn" data-overlay="vwap">VWAP</button>
-              </div>
-              <span class="chart-legend">
-                <i class="legend-swatch bullish"></i>Bullish
-                <i class="legend-swatch bearish"></i>Bearish
-                <i class="legend-swatch sideways"></i>Sideways
-                <i class="legend-swatch highvol"></i>High Vol
-              </span>
-              <button class="button button-subtle" id="resetChart" type="button" disabled>Reset view</button>
-            </div>
+        <!-- TAB 2: MARKET ANALYSIS -->
+        <section class="tab-panel" id="tab-market-analysis" data-tab-panel="market-analysis" hidden>
+          <div class="section-heading">
+            <div><span class="section-kicker">TECHNICALS</span><h2>Technical Indicators &amp; Volatility</h2></div>
+            <span class="table-meta" id="maSymbolMeta">LIVE SNAPSHOT</span>
           </div>
-          <div class="chart-card">
-            <div class="chart-placeholder" id="chartPlaceholder">
-              <div class="chart-skeleton" aria-hidden="true"></div>
-              <strong>Connecting to market feed</strong>
-              <span>Chart data will appear when bars are available.</span>
-            </div>
-            <div class="chart-wrap" id="chartWrap" hidden>
-              <canvas id="priceChart" role="img" aria-label="Interactive trading chart for market data"></canvas>
-              <div class="chart-tooltip" id="chartTooltip" role="status"></div>
-              <div class="chart-instructions">DRAG TO PAN <span>·</span> SCROLL TO ZOOM</div>
-            </div>
-          </div>
-        </section>
+          <section class="indicator-strip" aria-label="Technical indicators">
+            <article class="indicator-card">
+              <span class="card-label">RSI (14)</span>
+              <strong class="indicator-val" id="indRsi">—</strong>
+              <small class="indicator-sub" id="indRsiState">Momentum</small>
+            </article>
+            <article class="indicator-card">
+              <span class="card-label">ADX (14)</span>
+              <strong class="indicator-val" id="indAdx">—</strong>
+              <small class="indicator-sub" id="indAdxState">Trend strength</small>
+            </article>
+            <article class="indicator-card">
+              <span class="card-label">VWAP</span>
+              <strong class="indicator-val" id="indVwap">—</strong>
+              <small class="indicator-sub" id="indVwapDisp">Dispersion —</small>
+            </article>
+            <article class="indicator-card">
+              <span class="card-label">EMA 9 / 21 / 50</span>
+              <strong class="indicator-val mono-sm" id="indEma">—</strong>
+              <small class="indicator-sub" id="indEmaState">Alignment —</small>
+            </article>
+            <article class="indicator-card">
+              <span class="card-label">BOLLINGER (20, 2)</span>
+              <strong class="indicator-val mono-sm" id="indBb">—</strong>
+              <small class="indicator-sub" id="indBbWidth">BB Width —</small>
+            </article>
+            <article class="indicator-card">
+              <span class="card-label">ATR (14) &amp; RV RATIO</span>
+              <strong class="indicator-val mono-sm" id="indAtr">—</strong>
+              <small class="indicator-sub" id="indRvRatio">RV Ratio —</small>
+            </article>
+          </section>
 
-        <section class="indicator-strip" aria-label="Technical indicators and volatility">
-          <article class="indicator-card">
-            <span class="card-label">RSI (14)</span>
-            <strong class="indicator-val" id="indRsi">—</strong>
-            <small class="indicator-sub" id="indRsiState">Momentum</small>
-          </article>
-          <article class="indicator-card">
-            <span class="card-label">ADX (14)</span>
-            <strong class="indicator-val" id="indAdx">—</strong>
-            <small class="indicator-sub" id="indAdxState">Trend strength</small>
-          </article>
-          <article class="indicator-card">
-            <span class="card-label">VWAP</span>
-            <strong class="indicator-val" id="indVwap">—</strong>
-            <small class="indicator-sub" id="indVwapDisp">Dispersion —</small>
-          </article>
-          <article class="indicator-card">
-            <span class="card-label">EMA 9 / 21 / 50</span>
-            <strong class="indicator-val mono-sm" id="indEma">—</strong>
-            <small class="indicator-sub" id="indEmaState">Alignment —</small>
-          </article>
-          <article class="indicator-card">
-            <span class="card-label">BOLLINGER (20, 2)</span>
-            <strong class="indicator-val mono-sm" id="indBb">—</strong>
-            <small class="indicator-sub" id="indBbWidth">BB Width —</small>
-          </article>
-          <article class="indicator-card">
-            <span class="card-label">ATR (14) &amp; RV RATIO</span>
-            <strong class="indicator-val mono-sm" id="indAtr">—</strong>
-            <small class="indicator-sub" id="indRvRatio">RV Ratio —</small>
-          </article>
-        </section>
-
-        <section class="lower-grid">
-          <article class="section-block insight-panel">
-            <div class="section-heading">
-              <div><span class="section-kicker">AI EXPLAINABILITY</span><h2>Model insights &amp; SHAP</h2></div>
-              <div class="insight-actions">
-                <button class="button button-subtle" id="trainModelBtn" type="button" title="Train 4-regime Random Forest on current market data">Train model</button>
-                <div class="confidence-chip"><span>CONFIDENCE</span><strong id="modelConfidence">—</strong></div>
+          <section class="two-col-grid">
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">VOLATILITY REGIME</span><h2>Volatility Diagnostics</h2></div>
               </div>
-            </div>
-            <div class="insight-content" id="insightContent">
-              <div class="insight-empty">Model insights appear when the feed returns a classification.</div>
-            </div>
-          </article>
+              <div id="volatilityDetailGrid" class="kv-grid">
+                <div class="insight-empty">Waiting for market data…</div>
+              </div>
+            </article>
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">SESSION STATS</span><h2>Price Action Summary</h2></div>
+              </div>
+              <div id="sessionStatsGrid" class="kv-grid">
+                <div class="insight-empty">Waiting for market data…</div>
+              </div>
+            </article>
+          </section>
 
-          <article class="section-block history-panel">
-            <div class="section-heading">
-              <div><span class="section-kicker">SQLITE PERSISTED</span><h2>Recent regime history</h2></div>
-              <span class="table-meta">PERSISTENT TRANSITIONS</span>
+          <article class="terminal-card" style="margin-top: 16px;">
+            <div class="card-header-row">
+              <div><span class="section-kicker">VALIDATED OHLCV</span><h2>Recent Market Candles</h2></div>
+              <span class="table-meta" id="candlesCountMeta">—</span>
             </div>
-            <div class="history-table-wrap">
-              <table class="history-table">
-                <thead><tr><th>TIME</th><th>TRANSITION</th><th>DURATION</th><th>PRICE</th><th class="align-right">CONF.</th></tr></thead>
-                <tbody id="historyBody"><tr><td class="table-empty" colspan="5">No transitions available yet.</td></tr></tbody>
+            <div class="table-scroll max-h-340">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>TIMESTAMP</th>
+                    <th class="align-right">OPEN</th>
+                    <th class="align-right">HIGH</th>
+                    <th class="align-right">LOW</th>
+                    <th class="align-right">CLOSE</th>
+                    <th class="align-right">VOLUME</th>
+                    <th class="align-right">RSI</th>
+                    <th class="align-right">ADX</th>
+                  </tr>
+                </thead>
+                <tbody id="candlesTableBody">
+                  <tr><td class="table-empty" colspan="8">Waiting for candle data…</td></tr>
+                </tbody>
               </table>
             </div>
           </article>
         </section>
 
-        <section class="lower-grid">
-          <article class="section-block performance-panel">
-            <div class="section-heading">
-              <div><span class="section-kicker">EVALUATION</span><h2>Model performance &amp; providers</h2></div>
-              <span class="table-meta" id="modelVersionTag">NO ACTIVE MODEL</span>
+        <!-- TAB 3: AI INTELLIGENCE -->
+        <section class="tab-panel" id="tab-ai-intelligence" data-tab-panel="ai-intelligence" hidden>
+          <div class="section-heading">
+            <div><span class="section-kicker">AI EXPLAINABILITY</span><h2>Random Forest &amp; Local TreeSHAP</h2></div>
+            <div class="insight-actions">
+              <button class="button button-primary-outline" id="trainModelBtn" type="button">Train 4-Regime Model</button>
+              <div class="confidence-chip"><span>CONFIDENCE</span><strong id="modelConfidence">—</strong></div>
             </div>
-            <div class="insight-content" id="performanceContent">
-              <div class="insight-empty">Train or load a 4-regime model to inspect chronological holdout accuracy, F1, and confusion matrix.</div>
+          </div>
+
+          <article class="terminal-card">
+            <div class="insight-content-plain" id="insightContent">
+              <div class="insight-empty">Model insights appear when the feed returns a classification.</div>
             </div>
           </article>
 
-          <article class="section-block backtest-panel">
-            <div class="section-heading">
-              <div><span class="section-kicker">HISTORICAL ANALYSIS</span><h2>Chronological backtest</h2></div>
-              <button class="button button-subtle" id="runBacktestBtn" type="button">Run backtest</button>
+          <article class="terminal-card" style="margin-top: 16px;">
+            <div class="card-header-row">
+              <div><span class="section-kicker">CAUSAL FEATURE VECTOR</span><h2>Current Model Inputs</h2></div>
+              <span class="table-meta">STRICTLY CAUSAL · ZERO LOOKAHEAD</span>
             </div>
-            <div class="insight-content" id="backtestContent">
-              <div class="insight-empty">Click "Run backtest" to evaluate regime-aware strategy returns vs Buy &amp; Hold on historical bars.</div>
+            <div id="featureVectorGrid" class="kv-grid">
+              <div class="insight-empty">Waiting for engineered features…</div>
+            </div>
+          </article>
+        </section>
+
+        <!-- TAB 4: REGIME HISTORY -->
+        <section class="tab-panel" id="tab-regime-history" data-tab-panel="regime-history" hidden>
+          <div class="two-col-grid" style="margin-top: 0;">
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">SQLITE PERSISTED</span><h2>Regime Transitions</h2></div>
+                <span class="table-meta">SURVIVES RESTARTS</span>
+              </div>
+              <div class="table-scroll max-h-460">
+                <table class="data-table">
+                  <thead><tr><th>TIME</th><th>TRANSITION</th><th>DURATION</th><th>PRICE</th><th class="align-right">CONF.</th></tr></thead>
+                  <tbody id="historyBody"><tr><td class="table-empty" colspan="5">No transitions available yet.</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">PREDICTION LOG</span><h2>Recent Bar Classifications</h2></div>
+                <span class="table-meta" id="predHistoryMeta">LATEST 40</span>
+              </div>
+              <div class="table-scroll max-h-460">
+                <table class="data-table">
+                  <thead><tr><th>TIME</th><th>REGIME</th><th class="align-right">BULL</th><th class="align-right">BEAR</th><th class="align-right">SIDE</th><th class="align-right">HVOL</th></tr></thead>
+                  <tbody id="predictionLogBody"><tr><td class="table-empty" colspan="6">No persisted predictions yet.</td></tr></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- TAB 5: MODEL ANALYTICS -->
+        <section class="tab-panel" id="tab-model-analytics" data-tab-panel="model-analytics" hidden>
+          <div class="two-col-grid" style="margin-top: 0;">
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">EVALUATION</span><h2>Model Performance</h2></div>
+                <span class="table-meta" id="modelVersionTag">NO ACTIVE MODEL</span>
+              </div>
+              <div id="performanceContent">
+                <div class="insight-empty">Train or load a 4-regime model to inspect chronological holdout accuracy, F1, and confusion matrix.</div>
+              </div>
+            </article>
+
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">HISTORICAL ANALYSIS</span><h2>Chronological Backtest</h2></div>
+                <button class="button button-primary-outline" id="runBacktestBtn" type="button">Run backtest</button>
+              </div>
+              <div id="backtestContent">
+                <div class="insight-empty">Click "Run backtest" to evaluate regime-aware strategy returns vs Buy &amp; Hold on historical bars.</div>
+              </div>
+            </article>
+          </div>
+
+          <article class="terminal-card" id="equityCurveCard" style="margin-top: 16px;" hidden>
+            <div class="card-header-row">
+              <div><span class="section-kicker">EQUITY CURVE</span><h2>Regime Strategy vs Buy &amp; Hold</h2></div>
+              <div class="chart-legend">
+                <i class="legend-swatch" style="background:#A78BFA"></i>Strategy
+                <i class="legend-swatch" style="background:#71717A"></i>Buy &amp; Hold
+              </div>
+            </div>
+            <div class="equity-wrap">
+              <canvas id="equityChart" role="img" aria-label="Backtest equity curve"></canvas>
+            </div>
+          </article>
+        </section>
+
+        <!-- TAB 6: SETTINGS -->
+        <section class="tab-panel" id="tab-settings" data-tab-panel="settings" hidden>
+          <div class="two-col-grid" style="margin-top: 0;">
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">TERMINAL PREFERENCES</span><h2>Chart &amp; Refresh Settings</h2></div>
+              </div>
+              <div class="settings-form">
+                <div class="setting-item">
+                  <label class="field-label" for="chartTypeSelect">Default chart type</label>
+                  <select id="chartTypeSelect" class="control-select">
+                    <option value="candlestick" selected>Candlestick</option>
+                    <option value="heikin_ashi">Heikin-Ashi</option>
+                    <option value="ohlc">OHLC Bars</option>
+                    <option value="area">Line / Area</option>
+                  </select>
+                </div>
+                <div class="setting-item">
+                  <label class="field-label" for="refreshSelect">Auto refresh interval</label>
+                  <select id="refreshSelect" class="control-select">
+                    <option value="0">Off (WebSocket only)</option>
+                    <option value="15">15 seconds</option>
+                    <option value="30" selected>30 seconds</option>
+                    <option value="60">60 seconds</option>
+                  </select>
+                </div>
+                <p class="sidebar-note" style="margin-top: 4px;">
+                  API credentials (`UPSTOX_ACCESS_TOKEN`, `ALPACA_API_KEY`, `ALPACA_SECRET_KEY`) are managed server-side in `.env` and are never exposed to the browser.
+                </p>
+              </div>
+            </article>
+
+            <article class="terminal-card">
+              <div class="card-header-row">
+                <div><span class="section-kicker">SYSTEM HEALTH</span><h2>Data Providers &amp; Streams</h2></div>
+                <button class="button button-subtle" id="refreshStatusBtn" type="button">Check status</button>
+              </div>
+              <div id="systemStatusContent">
+                <div class="insight-empty">Loading provider capabilities…</div>
+              </div>
+            </article>
+          </div>
+
+          <article class="terminal-card" style="margin-top: 16px;">
+            <div class="card-header-row">
+              <div><span class="section-kicker">AUDIT TRAIL</span><h2>Recent Data Provider Logs</h2></div>
+              <span class="table-meta">SQLITE LOGS</span>
+            </div>
+            <div class="table-scroll max-h-340">
+              <table class="data-table">
+                <thead><tr><th>TIME</th><th>PROVIDER</th><th>SYMBOL</th><th>INTERVAL</th><th>STATUS</th><th class="align-right">BARS</th><th class="align-right">LATENCY</th><th>MESSAGE</th></tr></thead>
+                <tbody id="providerLogsBody"><tr><td class="table-empty" colspan="8">Open Settings or click Check status to load provider logs.</td></tr></tbody>
+              </table>
             </div>
           </article>
         </section>
 
         <footer class="page-footer">
-          <span>REGIMEX · CROSS-MARKET AI INTELLIGENCE · RESEARCH ONLY, NOT INVESTMENT ADVICE</span>
+          <span>REGIMEX · CROSS-MARKET AI TERMINAL · RESEARCH ONLY, NOT INVESTMENT ADVICE</span>
           <span id="footerModelState">WAITING FOR CLASSIFIER</span>
         </footer>
       </main>
